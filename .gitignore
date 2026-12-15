@@ -4,6 +4,10 @@ love/config.json
 config.json
 **/config.json
 
+# ===== Local backup dirs (old versions, keep local only) =====
+love_backup_*/
+*backup*/** 
+
 # ===== Local test / cache artifacts =====
 .gen_test.png
 __pycache__/
