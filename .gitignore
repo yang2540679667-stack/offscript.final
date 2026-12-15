@@ -1,0 +1,18 @@
+# ===== Secrets — NEVER commit =====
+# Real API keys live here. Keep them local only.
+love/config.json
+config.json
+**/config.json
+
+# ===== Local test / cache artifacts =====
+.gen_test.png
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
+
+# ===== Editor / OS noise =====
+.vscode/
+.idea/
+*.swp

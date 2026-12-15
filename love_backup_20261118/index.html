@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offscript</title>
+<style>*{box-sizing:border-box}
+/* 全局字体：Slight Chance（CRT 天气频道风格，DJR 出品）+ Helvetica 回退；
+   字体文件放到 love/fonts/ 下即可生效 */
+/* Slight Chance 的免费平替：VT323（CRT 终端位图，OFL）管英文/数字，
+   缝合像素（Fusion Pixel，OFL）管中文；若日后拿到正牌 Slight Chance 字体
+   放入 fonts/ 即自动优先生效 */
+@font-face{
+  font-family:'Slight Chance';
+  src:local('Slight Chance'),
+      url('fonts/SlightChance.woff2') format('woff2'),
+      url('fonts/SlightChance.ttf') format('truetype');
+  font-display:swap;
+}
+@font-face{
+  font-family:'VT323';
+  src:url('fonts/VT323-latin.woff2') format('woff2');
+  font-display:swap;
+}
+@font-face{
+  font-family:'Fusion Pixel';
+  src:url('fonts/FusionPixel-zh_hans.woff2') format('woff2');
+  font-display:swap;
+}
+/* 10px 版：给记忆条目正文这类成句中文用，视觉比 12px 版小一圈且依旧锐利 */
+@font-face{
+  font-family:'Fusion Pixel 10';
+  src:url('fonts/FusionPixel10-zh_hans.woff2') format('woff2');
+  font-display:swap;
+}
+:root{
+  --bg:#0d1114;
+  /* 文字只有三档透明度：87 = 主体内容，60 = 次要信息，38 = 提示/弱化 */
+  --ink:rgba(232,228,218,.87);--ink-strong:rgba(232,228,218,.87);
+  --ink-specb:rgba(232,228,218,.87);--ink-mem:rgba(232,228,218,.87);--ink-fitem:rgba(232,228,218,.87);
+  --ink-mut:rgba(232,228,218,.60);--ink-head:rgba(232,228,218,.60);
+  --ink-spec:rgba(232,228,218,.60);--ink-name:rgba(232,228,218,.60);
+  --ink-dim:rgba(232,228,218,.38);--ink-hint:rgba(232,228,218,.38);
+  --brand:#e7a57f;--accent:#e0a484;--voice-bg:#806351;--fitem-bd:#b0666c;
+  --btn-bg:rgba(22,32,30,.8);--btn-hover:rgba(42,56,48,.82);--btn-solid:#3a4642;--btn-border:#3a443f;
+  --input-bg:#171f1c;--panel-bg:#202825;--presets-bg:#2a3531;--presets-bd:#3d4a44;
+  --ops-bg:#333f3a;--keep-bg:#5d6b58;--erase-bg:#7a3e3a;--erase-ink:#f4d9d4;
+  --friction-ink:#f0c9c2;--track:#252f2b;--track2:#202926;--scroll:#4a5450;
+  --send-bg:#e5ded0;--send-ink:#1c211f;--primary-bg:#dce4dc;--primary-ink:#222222;
+  --card-bg:rgba(22,28,26,.72);--bubble-bg:rgba(38,46,43,.8);--bubble-user:rgba(70,86,74,.85);
+  --bubble-user-bd:rgba(120,150,120,.3);--composer-bg:rgba(24,30,28,.85);
+  --friction-bg:rgba(122,62,58,.35);--friction-bd:rgba(210,110,100,.4);
+  --pop-bg:rgba(26,33,30,.95);--graph-bg:rgba(10,13,12,.55);--graph-max:rgba(228,236,232,.20);
+  --c-event:#e0a484;--c-pref:#8fb8a8;--c-emo:#d98a9e;--c-conf:#b0666c
+}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:12px Helvetica,Arial,'PingFang SC','Microsoft YaHei','Segoe UI',sans-serif}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+/* 像素玻璃背景不做任何调色滤镜：原版 cove-1 是裸透的，
+   brightness/saturate 会把玻璃后面那层"光"压暗去色，玻璃质感随之消失 */
+#fish-background{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:0;pointer-events:none}
+/* 版画记忆背景层（recollection.js 插入，浮在像素玻璃视频之上；
+   纸底态全透明露出视频，版画印刷时才盖上去） */
+#recollection-layer{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;image-rendering:auto}
+#view{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column;padding:6px;gap:10px}
+
+/* Top bar */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
+.brand{font-family:'Slight Chance','VT323',Helvetica,Arial,sans-serif;font-size:36px;font-weight:700;letter-spacing:-.02em;text-shadow:0 1px 9px #0009}
+.brand .breathe{width:16px;height:16px;display:inline-block;vertical-align:middle;margin-bottom:3px;margin-right:10px;animation:breathe-big 2.6s ease-in-out infinite}
+@keyframes breathe-big{
+  0%,100%{opacity:.30;box-shadow:0 0 4px 0 var(--accent)}
+  50%{opacity:1;box-shadow:0 0 14px 3px var(--accent)}
+}
+.brand i{color:var(--brand);font-style:normal}
+.brand small{color:var(--ink-mut);font-weight:400;margin-left:8px;letter-spacing:.08em}
+.topbtns{display:flex;gap:8px}
+.tbtn{border:1px solid #ffffff33;background:var(--btn-bg);color:var(--ink);border-radius:8px;padding:7px 11px;backdrop-filter:blur(12px)}
+#btn-persona,#btn-side,#btn-speed,#btn-api,#btn-reset{font-size:12px;line-height:1;padding:6px 9px}
+.tbtn:hover{background:var(--btn-hover)}
+
+/* Three-column layout */
+.columns{flex:1;display:grid;grid-template-columns:250px 1fr 360px;gap:10px;min-height:0}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.card{background:var(--card-bg);border:1px solid rgba(255,255,255,.12);border-radius:12px;backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;flex-direction:column;min-height:0}
+.card .head{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:10px 12px;color:var(--ink-head);font-family:'Slight Chance','VT323','Fusion Pixel',Helvetica,Arial,'PingFang SC','Segoe UI',sans-serif;font-size:16px;letter-spacing:.06em;border-bottom:1px solid rgba(255,255,255,.07)}
+/* 标题栏右侧控件统一字号与行高，避免 ⏱ / S / ◌ / ⛶ 视觉大小打架 */
+.card .head #speed-ind,.card .head button:not(.tbtn){font-size:16px;line-height:1;letter-spacing:0;padding:0 2px}
+.card .head button:not(.tbtn){background:none;border:none;color:var(--ink-mut);cursor:pointer}
+.card .head .hicon{display:inline-flex;align-items:center;line-height:1}
+.card .body{padding:10px 12px;overflow:auto;flex:1;scrollbar-color:var(--scroll) transparent}
+
+/* Core self */
+#core-body .who{font-size:12px;font-weight:600;color:var(--ink-strong);margin-bottom:6px}
+#core-body .spec{font-size:12px;line-height:1.7;color:var(--ink-spec);overflow-wrap:anywhere}
+#core-body .spec b{color:var(--ink-specb);font-weight:600}
+.trait{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12px;color:var(--ink-mut)}
+/* 标签列固定宽度：Warmth / Memory 这类英文标签装不进 26px，会压到进度条上 */
+.trait .tk{flex:0 0 55px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trait .bar{flex:1;height:4px;border-radius:3px;background:var(--track);overflow:hidden}
+.trait .bar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+
+/* Memory list */
+.memitem{border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:8px 9px;margin-bottom:7px;cursor:pointer;background:rgba(255,255,255,.03)}
+.memitem:hover{background:rgba(255,255,255,.07)}
+.memitem .t{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-mut);margin-bottom:4px}
+.memitem .c{font-size:12px;line-height:1.5;color:var(--ink-mem)}
+.memitem.dim .c{color:var(--ink-dim);font-style:italic}
+.memitem .wbar{height:3px;border-radius:2px;background:var(--track2);margin-top:6px;overflow:hidden}
+.memitem .wbar i{display:block;height:100%;background:var(--accent)}
+
+/* Keepsakes */
+#keepsakes{display:flex;flex-wrap:wrap;gap:6px}
+#keepsakes img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,.15)}
+
+/* Chat column — the outer card shell is fully see-through, only inner boxes keep their own chrome */
+.col-chat{display:flex;flex-direction:column;min-height:0;position:relative;justify-content:flex-end}
+.col-chat .card{background:transparent;backdrop-filter:none;box-shadow:none;border:0;flex:none;height:50vh;margin-bottom:calc(23vh + 12px)}
+/* composer sits at the lower third of the page, detached from the chat card */
+.col-chat>.composer{position:absolute;left:0;right:0;top:75%;margin:0 10px}
+/* breathing light (brand logo) */
+.breathe{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none;animation:breathe 2.6s ease-in-out infinite}
+@keyframes breathe{
+  0%,100%{opacity:.30;box-shadow:0 0 2px 0 var(--accent)}
+  50%{opacity:1;box-shadow:0 0 9px 2px var(--accent)}
+}
+#chatlog{flex:1;overflow:auto;padding:14px 10px;scrollbar-color:var(--scroll) transparent}
+.chatline{display:flex;margin:12px 0}
+.chatline.user{justify-content:flex-end}
+.chatbubble{background:var(--bubble-bg);border:1px solid rgba(255,255,255,.1);border-radius:11px;padding:10px 13px;max-width:78%;line-height:1.7;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chatline.user .chatbubble{background:var(--bubble-bg);border-color:rgba(255,255,255,.1)}
+.chatline .name{font-size:12px;color:var(--ink-name);margin:0 8px;align-self:flex-end}
+.friction-banner{display:none;margin:0 10px 8px;padding:9px 12px;border-radius:9px;background:var(--friction-bg);border:1px solid var(--friction-bd);color:var(--friction-ink);font-size:12px;line-height:1.6}
+.friction-banner.show{display:block}
+.composer{background:var(--composer-bg);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px;margin:0 10px 12px;backdrop-filter:blur(14px)}
+.composer textarea{width:100%;height:58px;resize:none;background:transparent;border:0;outline:0;color:var(--ink);padding:8px 6px}
+.composer .bar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-mut);padding-top:4px}
+.composer .bar button{background:var(--btn-solid);border:0;color:var(--ink-mem);border-radius:6px;padding:6px 9px}
+.composer .send{margin-left:auto;background:var(--send-bg)!important;color:var(--send-ink)!important;font-weight:bold;padding:6px 14px!important}
+.composer .voice.active{background:var(--voice-bg)!important}
+
+/* Right column: memory network */
+.graph-card{flex:1;background:var(--graph-bg);border-color:rgba(255,255,255,.09)}
+#graph{width:100%;flex:1;min-height:0;display:block;cursor:grab}
+.fitem{border-left:2px solid var(--fitem-bd);padding:6px 9px;margin-bottom:7px;font-size:12px;color:var(--ink-fitem);line-height:1.5}
+.fitem .k{color:var(--ink-mut);font-size:12px}
+
+/* Modals */
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);place-items:center;z-index:20;backdrop-filter:blur(4px)}
+.modal.open{display:grid}
+.panel{width:min(420px,calc(100vw - 30px));max-height:86vh;overflow:auto;background:var(--panel-bg);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:20px;scrollbar-color:var(--scroll) transparent}
+.panel h2{font-family:'Slight Chance','VT323','Fusion Pixel',Helvetica,Arial,'PingFang SC','Segoe UI',sans-serif;font-size:16px;margin:0 0 6px;color:var(--ink-strong)}
+.panel .desc{font-size:12px;color:var(--ink-mut);line-height:1.6;margin-bottom:12px}
+.field{margin:12px 0}
+.field label{display:block;font-size:12px;color:var(--ink-spec);margin-bottom:5px}
+.field input[type=text],.field input[type=password],.field textarea,.field select{width:100%;background:var(--input-bg);border:1px solid var(--btn-border);border-radius:7px;padding:8px 9px;color:var(--ink);outline:0}
+.field textarea{resize:vertical;min-height:48px}
+.field input[type=range]{width:100%;accent-color:var(--accent)}
+.field .val{float:right;color:var(--accent)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.presets button{background:var(--presets-bg);border:1px solid var(--presets-bd);color:var(--ink-fitem);border-radius:6px;padding:5px 9px;font-size:12px}
+.presets button:hover{background:var(--btn-solid)}
+.presets button.on{border-color:var(--accent);color:var(--accent)}
+.panel .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.panel .btns button{padding:8px 13px;border-radius:8px;border:0;background:var(--btn-solid);color:var(--ink)}
+.panel .btns .primary{background:var(--primary-bg);color:var(--primary-ink);font-weight:bold}
+
+/* Memory node popover */
+#node-pop{display:none;position:fixed;z-index:80;width:240px;background:var(--pop-bg);border:1px solid rgba(255,255,255,.18);border-radius:11px;padding:12px;backdrop-filter:blur(16px)}
+#node-pop.show{display:block}
+/* 节点弹窗的短标题（正文不再铺开，只留标题 + 六要素） */
+#np-content .tt{font-size:13px;line-height:1.5;color:var(--ink);letter-spacing:.02em;margin-bottom:2px}
+/* 节点弹窗内的事件六要素：随记忆度衰减逐个"淡忘" */
+#np-content .facets{margin-top:8px;border-top:1px dashed rgba(255,255,255,.14);padding-top:7px;display:grid;gap:3px}
+#np-content .facet{display:flex;gap:9px;font-size:11px;line-height:1.5;align-items:baseline}
+#np-content .facet .k{color:var(--ink-mut);flex:none;letter-spacing:.12em}
+#np-content .facet .v{color:var(--ink);opacity:.92;word-break:break-all}
+#np-content .facet.lost .v{opacity:.32;font-style:italic}
+/* immersive fullscreen: popover goes translucent so the network shows through */
+body.gmax #node-pop{background:rgba(26,33,30,.55)}
+#node-pop .c{font-size:12px;line-height:1.6;color:var(--ink);margin-bottom:6px}
+#node-pop .m{font-size:12px;color:var(--ink-mut);margin-bottom:10px}
+#node-pop .ops{display:flex;gap:6px}
+#node-pop .ops button{flex:1;background:var(--ops-bg);border:0;border-radius:6px;padding:7px 4px;color:var(--ink-mem);font-size:12px}
+#node-pop .ops .keep{background:var(--keep-bg);color:#fff}
+#node-pop .ops .erase{background:var(--erase-bg);color:var(--erase-ink)}
+.hint{color:var(--ink-hint);font-size:12px;text-align:center;padding:4px}
+/* fullscreen memory network & collapsible sidebar */
+/* 沉浸全屏的玻璃底：纯透明 + 0 磨砂，不加任何色膜/提亮，
+   让背后的鱼群原速透出来；缩回小卡片时由 .graph-card 恢复原来的 --graph-bg */
+.graph-card.maxed{position:fixed;inset:10px;z-index:70;flex:none;background:transparent;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none}
+/* fullscreen: hide every other box so only the network remains */
+body.gmax .col-left,body.gmax .col-chat,body.gmax .col-right .card:not(.graph-card){display:none}
+/* the maxed card is a translucent pane covering the topbar — icons would
+   show through and overlap the card's own head icons */
+body.gmax .topbar{visibility:hidden}
+.columns.hide-left{grid-template-columns:1fr 300px}
+.columns.hide-left .col-left{display:none}
+
+@media(max-width:900px){.columns{grid-template-columns:1fr}.col-left,.col-right{display:none}}
+
+
+</style>
+</head>
+<body>
+<iframe id="fish-background" src="../fish-1.html" title="Letter tide background" aria-hidden="true" tabindex="-1"></iframe>
+
+<div id="view">
+  <div class="topbar">
+    <div class="brand"><span class="breathe" aria-hidden="true"></span> Offscript</div>
+    <div class="topbtns">
+      <button class="tbtn" id="btn-lang">EN</button>
+      <button class="tbtn" id="btn-persona" title="">♡</button>
+      <button class="tbtn" id="btn-side" title=""></button>
+      <button class="tbtn" id="btn-speed" title="">⏱</button>
+      <button class="tbtn" id="btn-api" title="">⚙</button>
+      <button class="tbtn" id="btn-reset" title="">↺</button>
+    </div>
+  </div>
+
+  <div class="columns">
+    <!-- Left column -->
+    <div class="col col-left">
+      <div class="card" style="flex:0 0 auto">
+        <div class="head"><span class="hicon">♡</span><span data-i18n="coreHead"></span></div>
+        <div class="body" id="core-body"></div>
+      </div>
+      <div class="card" style="flex:1">
+        <div class="head"><span class="hicon">✿</span><span data-i18n="memHead"></span></div>
+        <div class="body" id="mem-list"></div>
+      </div>
+      <div class="card" style="flex:0 0 auto">
+        <div class="head"><span class="hicon">▤</span><span data-i18n="keepsakeHead"></span><button class="tbtn" id="btn-keepsake" style="padding:2px 8px;margin-left:auto">＋</button></div>
+        <div class="body"><div id="keepsakes"></div></div>
+        <input id="keepsake-file" type="file" accept="image/*" hidden>
+      </div>
+    </div>
+
+    <!-- Middle column: chat -->
+    <div class="col col-chat">
+      <div class="card" style="height:50vh">
+        <div id="chatlog"></div>
+        <div class="friction-banner" id="friction-banner"></div>
+      </div>
+      <div class="composer">
+        <textarea id="prompt"></textarea>
+        <div class="bar">
+          <span data-i18n="fadeNote"></span>
+          <button id="mic" class="voice" title="Voice input">🎙</button>
+          <button id="speak" title="Read replies aloud">🔊</button>
+          <button class="send" id="send" data-i18n="sendBtn"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: memory network -->
+    <div class="col col-right">
+      <div class="card graph-card">
+        <div class="head"><span class="hicon">◌</span><span data-i18n="graphHead"></span><span id="speed-ind" style="margin-left:auto;color:var(--ink-mut)"></span><button id="btn-glayer"></button><button id="btn-gmode"></button><button id="btn-gmax"></button></div>
+        <canvas id="graph"></canvas>
+      </div>
+      <div class="card" style="flex:0 0 150px">
+        <div class="head"><span class="hicon">⚡</span><span data-i18n="frictionHead"></span></div>
+        <div class="body" id="friction-log"></div>
+      </div>
+    </div>
+  </div>
+  <div class="hint" data-i18n="footHint"></div>
+</div>
+
+<!-- Persona settings -->
+<div class="modal" id="modal-persona"><div class="panel">
+  <h2>♡ <span data-i18n="personaTitle"></span></h2>
+  <div class="desc" data-i18n="personaDesc"></div>
+  <div class="presets" id="presets">
+    <button data-p="gentle_clingy" data-i18n="preset1"></button>
+    <button data-p="tsundere" data-i18n="preset2"></button>
+    <button data-p="cold_poetic" data-i18n="preset3"></button>
+    <button data-p="lively" data-i18n="preset4"></button>
+  </div>
+  <div class="field"><label data-i18n="fName"></label><input type="text" id="p-name"></div>
+  <div class="field"><label data-i18n="fBio"></label><input type="text" id="p-bio"></div>
+  <div class="field"><label data-i18n="fStyle"></label><select id="p-style">
+    <option value="gentle" data-i18n="styleGentle"></option>
+    <option value="brief" data-i18n="styleBrief"></option>
+    <option value="poetic" data-i18n="stylePoetic"></option>
+    <option value="playful" data-i18n="stylePlayful"></option>
+  </select></div>
+  <div class="field"><label data-i18n="fOpening"></label><textarea id="p-opening"></textarea></div>
+  <div class="field"><label data-i18n="fWarmth"></label><span class="val" id="v-warmth"></span><input type="range" id="p-warmth" min="0" max="100"></div>
+  <div class="field"><label data-i18n="fClingy"></label><span class="val" id="v-clingy"></span><input type="range" id="p-clingy" min="0" max="100"></div>
+  <div class="field"><label data-i18n="fSensitive"></label><span class="val" id="v-sensitive"></span><input type="range" id="p-sensitive" min="0" max="100"></div>
+  <div class="field"><label data-i18n="fPride"></label><span class="val" id="v-pride"></span><input type="range" id="p-pride" min="0" max="100"></div>
+  <div class="field"><label data-i18n="fRetention"></label><span class="val" id="v-retention"></span><input type="range" id="p-retention" min="0" max="100"></div>
+  <div class="btns"><button id="persona-cancel" data-i18n="cancel"></button><button class="primary" id="persona-save" data-i18n="save"></button></div>
+</div></div>
+
+<!-- API settings -->
+<div class="modal" id="modal-api"><div class="panel">
+  <h2>⚙ <span data-i18n="apiTitle"></span></h2>
+  <div class="desc" data-i18n="apiDesc"></div>
+  <div class="presets" id="providers">
+    <button data-prov="deepseek">DeepSeek</button>
+    <button data-prov="kimi">Kimi</button>
+    <button data-prov="glm">GLM</button>
+    <button data-prov="openai">OpenAI</button>
+    <button data-prov="ollama">Ollama</button>
+  </div>
+  <div class="field"><label data-i18n="fTheme"></label>
+    <div class="presets" id="theme-presets">
+      <button data-th="v1" data-i18n="thV1"></button>
+      <button data-th="v2" data-i18n="thV2"></button>
+      <button data-th="v3" data-i18n="thV3"></button>
+    </div>
+  </div>
+  <div class="field"><label data-i18n="fEndpoint"></label><input type="text" id="a-endpoint"></div>
+  <div class="field"><label>API Key</label><input type="password" id="a-key" placeholder="sk-..."></div>
+  <div class="field"><label data-i18n="fModel"></label><input type="text" id="a-model"></div>
+  <div class="field"><label data-i18n="fTemp"></label><input type="text" id="a-temp"></div>
+  <div class="btns"><button id="api-cancel" data-i18n="cancel"></button><button class="primary" id="api-save" data-i18n="apiSaveTest"></button></div>
+</div></div>
+
+<!-- Decay rate control -->
+<div class="modal" id="modal-speed"><div class="panel">
+  <h2>⏱ <span data-i18n="speedTitle"></span></h2>
+  <div class="desc" data-i18n="speedDesc"></div>
+  <div class="presets" id="speed-presets">
+    <button data-s="0" data-i18n="spPause"></button>
+    <button data-s="1" data-i18n="spNormal"></button>
+    <button data-s="10">10×</button>
+    <button data-s="60">60×</button>
+    <button data-s="240">240×</button>
+  </div>
+  <div class="field"><label data-i18n="fSpeed"></label><span class="val" id="v-speed"></span><input type="range" id="p-speed" min="0" max="240" step="1"></div>
+  <div class="btns"><button id="speed-cancel" data-i18n="cancel"></button><button class="primary" id="speed-save" data-i18n="save"></button></div>
+</div></div>
+
+<!-- Memory node popover -->
+<div id="node-pop">
+  <div class="c" id="np-content"></div>
+  <div class="m" id="np-meta"></div>
+  <div class="ops">
+    <button class="keep" id="np-keep">✦ <span data-i18n="keep"></span></button>
+    <button class="erase" id="np-erase">✕ <span data-i18n="erase"></span></button>
+  </div>
+</div>
+
+
+
+<script src="engine.js"></script>
+<script src="piano.js"></script>
+<script src="graph.js"></script>
+<script src="dialogue.js"></script>
+<script src="recollection.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const S = Engine.state;
+
+/* ================= i18n ================= */
+const I18N = {
+  zh: {
+    personaBtn: '性格设定', apiBtn: '记忆内核', resetBtn: '重置', speedBtn: '遗忘速率',
+    speedTitle: '遗忘速率调节（测试用）',
+    speedDesc: '1× = 真实时间流逝（默认每天约褪去 12% 清晰度）。数值越大时间过得越快，遗忘也随之加速；0 = 暂停遗忘，时间冻结。记忆网络标题栏会显示当前速率。',
+    spPause: '暂停', spNormal: '正常 1×',
+    fSpeed: '速率倍率（0~240×）',
+    coreHead: '核心自我', memHead: '共同经历', keepsakeHead: '纪念品',
+    chatHead: '与', fadeNote: '记忆清晰度会随时间褪色', sendBtn: '发送 ↑',
+    graphHead: '记忆网络', frictionHead: '摩擦记录',
+    gmodeTip: '切换表现形式：磨砂玻璃 ↔ 光晕气泡',
+    gLayerTip: '切换记忆层：表记忆 ↔ 里记忆（新记忆经关联判断沉入里层；里层遗忘速度为表层的 1/12）',
+    fkDeepened: '沉淀', lgDeepened: '「{c}」沉入了里记忆——它成了深处不易淡去的东西',
+    gmaxTip: '全屏查看记忆网络', gmaxBack: '返回对话',
+    sideHide: '收起左侧栏', sideShow: '展开左侧栏',
+    tEvent: '经历', tPreference: '偏好', tEmotion: '情绪', tConflict: '争执',
+    attrLabel: '属性', npClarity: '清晰度', npLinks: '关联',
+    footHint: '点击记忆节点可查看详情 · 拖动节点整理网络 · 每条记忆都会随时间褪色',
+    personaTitle: '性格设定',
+    personaDesc: 'TA 是谁，由你决定。性格参数会同时影响对话语气、摩擦频率与遗忘速度。',
+    preset1: '温柔粘人', preset2: '傲娇毒舌', preset3: '清冷文艺', preset4: '活泼元气',
+    fName: 'TA 的名字', fBio: 'TA 的设定（一句话）', fStyle: '说话风格', fOpening: '开场白',
+    styleGentle: '温柔絮语', styleBrief: '简短克制', stylePoetic: '文艺诗意', stylePlayful: '俏皮活泼',
+    fWarmth: '温度（凌厉 ↔ 温柔）', fClingy: '依恋（独立 ↔ 粘人）', fSensitive: '敏感度',
+    fPride: '傲娇 / 固执（影响摩擦频率）', fRetention: '记忆保留（越低忘得越快）',
+    cancel: '取消', save: '保存',
+    apiTitle: '记忆内核（云端 API）',
+    apiDesc: '使用 OpenAI 兼容格式（DeepSeek / Kimi / GLM / OpenAI 等均可）。密钥仅保存在本机浏览器。不填密钥时自动使用离线剧本模式。',
+    fEndpoint: '接口地址（/chat/completions 完整 URL）', fModel: '模型名',
+    fTemp: '温度（0~1.5，越高越有情绪）', apiSaveTest: '保存并测试',
+    fTheme: '主题配色（点击即换，立即生效）', thV1: '暖雾 · 初见', thV2: '深海 · 蓝青', thV3: '深夜 · 冷蓝',
+    keep: '挽留', erase: '主动遗忘',
+    trWarmth: '温度', trClingy: '依恋', trSensitive: '敏感', trPride: '傲娇', trRetention: '记忆',
+    noMem: '还没有任何记忆',
+    noFriction: '还没有摩擦发生……暂时',
+    offline: '离线模式（点击 ⚙ 配置）', cloudOk: '● 云端已配置', connecting: '连接中…',
+    cloudFailHttp: '○ 连接失败 HTTP ', cloudFail: '○ 连接失败（可能是 CORS/网络）',
+    fbMisremember: '⚠ 记忆偏差：TA 把「{c}」记错了',
+    fbForgot: '⚠ 遗忘之痛：TA 丢失了「{c}」',
+    fbStance: '⚡ 立场摩擦：TA 没有顺从你',
+    fkMisremember: '记错', fkForgot: '遗忘', fkStance: '立场', fkErased: '抹除',
+    lgMisremember: 'TA 把「{c}」记错了', lgForgot: 'TA 丢失了「{c}」',
+    lgStance: 'TA 坚持了自己的立场，没有顺从你', lgErased: '你主动抹去了记忆：「{c}」',
+    personaChanged: '（{n} 的性格被重新设定了。有些东西变了，有些没变——比如，我记得你。）',
+    eraseConfirm: '确定要让 TA 永远失去这段记忆吗？这将影响 TA 之后的一切。',
+    resetConfirm: '重置将清空 TA 的全部记忆、性格与对话，回到初见。确定吗？',
+    connErr: '（连接出错：{e}）',
+    promptPh: '对 TA 说点什么……',
+  },
+  en: {
+    personaBtn: 'Persona', apiBtn: 'Memory Core', resetBtn: 'Reset', speedBtn: 'Decay Rate',
+    speedTitle: 'Decay Rate (for testing)',
+    speedDesc: '1× = real time (memories fade ~12% per day by default). Higher values speed up time and forgetting; 0 pauses decay entirely. The current rate shows in the Memory Network header.',
+    spPause: 'Pause', spNormal: 'Normal 1×',
+    fSpeed: 'Rate multiplier (0~240×)',
+    coreHead: 'Core Self', memHead: 'Moments Together', keepsakeHead: 'Keepsakes',
+    chatHead: 'Talk to', fadeNote: 'Memory clarity fades with time', sendBtn: 'Send ↑',
+    graphHead: 'Memory Network', frictionHead: 'Friction Log',
+    gmodeTip: 'Toggle style: frosted glass ↔ glowing bubbles',
+    gLayerTip: 'Toggle memory layer: surface ↔ deep (association-judged memories sink here; deep fades 12× slower)',
+    fkDeepened: 'Sank', lgDeepened: '"{c}" sank into deep memory — settled where it will not easily fade',
+    gmaxTip: 'View memory network fullscreen', gmaxBack: 'Back to chat',
+    sideHide: 'Hide sidebar', sideShow: 'Show sidebar',
+    tEvent: 'Event', tPreference: 'Preference', tEmotion: 'Emotion', tConflict: 'Conflict',
+    attrLabel: 'Attribute', npClarity: 'Clarity', npLinks: 'Links',
+    footHint: 'Click a memory node for details · Drag nodes to rearrange · Every memory fades with time',
+    personaTitle: 'Persona Settings',
+    personaDesc: 'Who TA is, is up to you. Traits shape the tone of voice, friction frequency, and forgetting speed.',
+    preset1: 'Tender & Clingy', preset2: 'Tsundere', preset3: 'Cool & Poetic', preset4: 'Lively',
+    fName: "TA's name", fBio: 'One-line persona', fStyle: 'Speaking style', fOpening: 'Opening line',
+    styleGentle: 'Tender murmur', styleBrief: 'Terse', stylePoetic: 'Poetic', stylePlayful: 'Playful',
+    fWarmth: 'Warmth (sharp ↔ tender)', fClingy: 'Attachment (independent ↔ clingy)', fSensitive: 'Sensitivity',
+    fPride: 'Pride / Stubbornness (drives friction)', fRetention: 'Retention (lower = forgets faster)',
+    cancel: 'Cancel', save: 'Save',
+    apiTitle: 'Memory Core (Cloud API)',
+    apiDesc: 'Uses OpenAI-compatible format (DeepSeek / Kimi / GLM / OpenAI, etc.). The key is stored only in this browser. Without a key, offline script mode is used.',
+    fEndpoint: 'Endpoint (full /chat/completions URL)', fModel: 'Model name',
+    fTemp: 'Temperature (0~1.5, higher = more emotion)', apiSaveTest: 'Save & Test',
+    fTheme: 'Theme (click to switch, applies instantly)', thV1: 'V1 Warm', thV2: 'V2 Deep Sea', thV3: 'V3 Midnight',
+    keep: 'Hold on to', erase: 'Let it go',
+    trWarmth: 'Warmth', trClingy: 'Bond', trSensitive: 'Sens.', trPride: 'Pride', trRetention: 'Memory',
+    noMem: 'No memories yet',
+    noFriction: 'No friction yet... for now',
+    offline: 'Offline mode (click ⚙ to configure)', cloudOk: '● Cloud configured', connecting: 'Connecting…',
+    cloudFailHttp: '○ Failed HTTP ', cloudFail: '○ Connection failed (CORS/network?)',
+    fbMisremember: '⚠ Memory drift: TA misremembered "{c}"',
+    fbForgot: '⚠ The ache of forgetting: TA lost "{c}"',
+    fbStance: '⚡ Friction of stance: TA did not yield to you',
+    fkMisremember: 'Misremembered', fkForgot: 'Forgotten', fkStance: 'Stance', fkErased: 'Erased',
+    lgMisremember: 'TA misremembered "{c}"', lgForgot: 'TA lost "{c}"',
+    lgStance: 'TA held a stance and did not yield', lgErased: 'You erased the memory: "{c}"',
+    personaChanged: '({n}\'s persona was reconfigured. Some things change, some don\'t — like the fact that I remember you.)',
+    eraseConfirm: 'Let TA lose this memory forever? This will affect everything that follows.',
+    resetConfirm: 'Resetting clears ALL memories, persona and conversations. Back to the first meeting. Continue?',
+    connErr: '(Connection error: {e})',
+    promptPh: 'Say something to TA...',
+  }
+};
+let LANG = localStorage.getItem('tide-lang') || 'zh';
+function t(key, vars) {
+  let s = (I18N[LANG] && I18N[LANG][key]) || I18N.zh[key] || key;
+  if (vars) Object.keys(vars).forEach(k => { s = s.replace('{' + k + '}', vars[k]); });
+  return s;
+}
+function applyLang() {
+  document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+  $$('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+  $('#prompt').placeholder = t('promptPh');
+  $('#btn-lang').textContent = LANG === 'zh' ? 'EN' : '中文';
+  // icon-only topbar buttons: labels live in the tooltip, still bilingual
+  $('#btn-persona').title = t('personaBtn');
+  $('#btn-speed').title = t('speedTitle');
+  $('#btn-api').title = t('apiBtn');
+  $('#btn-reset').title = t('resetBtn');
+  loadStatus();
+  if (typeof refreshGmode === 'function') refreshGmode();
+  if (typeof refreshGlayer === 'function') refreshGlayer();
+  if (typeof refreshGmax === 'function') refreshGmax();
+  if (typeof refreshSide === 'function') refreshSide();
+  refreshAll();
+}
+$('#btn-lang').onclick = () => {
+  LANG = LANG === 'zh' ? 'en' : 'zh';
+  localStorage.setItem('tide-lang', LANG);
+  applyLang();
+  Engine.setLang(LANG);
+  Dialogue.setLang(LANG);
+};
+
+/* ================= theme switching =================
+   Three curated palettes (V1 warm original / V2 deep sea / V3 midnight).
+   UI colors flow through CSS custom properties; memory-type colors are
+   pushed into Engine.TYPES; canvas ink colors into Graph. */
+const THEMES = {
+  v1: {
+    ui: { bg:'#0d1114', ink:'rgba(232,228,218,.87)', 'ink-strong':'rgba(232,228,218,.87)', 'ink-specb':'rgba(232,228,218,.87)', 'ink-mem':'rgba(232,228,218,.87)', 'ink-fitem':'rgba(232,228,218,.87)', 'ink-mut':'rgba(232,228,218,.60)', 'ink-head':'rgba(232,228,218,.60)', 'ink-spec':'rgba(232,228,218,.60)', 'ink-name':'rgba(232,228,218,.60)', 'ink-dim':'rgba(232,228,218,.38)', 'ink-hint':'rgba(232,228,218,.38)', brand:'#e7a57f', accent:'#e0a484', 'voice-bg':'#806351', 'fitem-bd':'#b0666c', 'btn-bg':'rgba(22,32,30,.8)', 'btn-hover':'rgba(42,56,48,.82)', 'btn-solid':'#3a4642', 'btn-border':'#3a443f', 'input-bg':'#171f1c', 'panel-bg':'#202825', 'presets-bg':'#2a3531', 'presets-bd':'#3d4a44', 'ops-bg':'#333f3a', 'keep-bg':'#5d6b58', 'erase-bg':'#7a3e3a', 'erase-ink':'#f4d9d4', 'friction-ink':'#f0c9c2', track:'#252f2b', track2:'#202926', scroll:'#4a5450', 'send-bg':'#e5ded0', 'send-ink':'#1c211f', 'primary-bg':'#dce4dc', 'primary-ink':'#222222', 'card-bg':'rgba(22,28,26,.72)', 'bubble-bg':'rgba(38,46,43,.8)', 'bubble-user':'rgba(70,86,74,.85)', 'bubble-user-bd':'rgba(120,150,120,.3)', 'composer-bg':'rgba(24,30,28,.85)', 'friction-bg':'rgba(122,62,58,.35)', 'friction-bd':'rgba(210,110,100,.4)', 'pop-bg':'rgba(26,33,30,.95)', 'graph-bg':'rgba(10,13,12,.55)', 'graph-max':'rgba(10,13,12,.92)', 'c-event':'#e0a484', 'c-pref':'#8fb8a8', 'c-emo':'#d98a9e', 'c-conf':'#b0666c' },
+    types: { event:'#e0a484', preference:'#8fb8a8', emotion:'#d98a9e', conflict:'#b0666c' },
+    graph: { spark:'#f2eee2', dust:'#d9b9a2', soft:'235,235,225', main:'240,238,228', border:'245,243,235', label:'242,238,226' }
+  },
+  v2: {
+    ui: { bg:'#061019', ink:'rgba(221,231,236,.87)', 'ink-strong':'rgba(221,231,236,.87)', 'ink-specb':'rgba(221,231,236,.87)', 'ink-mem':'rgba(221,231,236,.87)', 'ink-fitem':'rgba(221,231,236,.87)', 'ink-mut':'rgba(221,231,236,.60)', 'ink-head':'rgba(221,231,236,.60)', 'ink-spec':'rgba(221,231,236,.60)', 'ink-name':'rgba(221,231,236,.60)', 'ink-dim':'rgba(221,231,236,.38)', 'ink-hint':'rgba(221,231,236,.38)', brand:'#14bbbe', accent:'#14bbbe', 'voice-bg':'#0d4378', 'fitem-bd':'#873144', 'btn-bg':'rgba(12,26,40,.8)', 'btn-hover':'rgba(22,52,79,.82)', 'btn-solid':'#1d4468', 'btn-border':'#1c4165', 'input-bg':'#0b1c2e', 'panel-bg':'#0e2135', 'presets-bg':'#14304c', 'presets-bd':'#1e456a', 'ops-bg':'#17395a', 'keep-bg':'#106194', 'erase-bg':'#540221', 'erase-ink':'#efccd5', 'friction-ink':'#e6bcc6', track:'#122c46', track2:'#0f2740', scroll:'#2a4a68', 'send-bg':'#14bbbe', 'send-ink':'#05252e', 'primary-bg':'#14bbbe', 'primary-ink':'#05252e', 'card-bg':'rgba(12,26,40,.72)', 'bubble-bg':'rgba(20,43,66,.8)', 'bubble-user':'rgba(13,67,120,.85)', 'bubble-user-bd':'rgba(20,187,190,.3)', 'composer-bg':'rgba(14,32,50,.85)', 'friction-bg':'rgba(84,2,33,.4)', 'friction-bd':'rgba(135,49,68,.55)', 'pop-bg':'rgba(10,24,38,.95)', 'graph-bg':'rgba(5,15,25,.55)', 'graph-max':'rgba(5,15,25,.92)', 'c-event':'#106194', 'c-pref':'#14bbbe', 'c-emo':'#873144', 'c-conf':'#540221' },
+    types: { event:'#106194', preference:'#14bbbe', emotion:'#873144', conflict:'#540221' },
+    graph: { spark:'#dceff2', dust:'#106194', soft:'220,239,242', main:'224,241,244', border:'228,243,245', label:'226,241,244' }
+  },
+  v3: {
+    ui: { bg:'#0f1421', ink:'rgba(213,230,236,.87)', 'ink-strong':'rgba(213,230,236,.87)', 'ink-specb':'rgba(213,230,236,.87)', 'ink-mem':'rgba(213,230,236,.87)', 'ink-fitem':'rgba(213,230,236,.87)', 'ink-mut':'rgba(213,230,236,.60)', 'ink-head':'rgba(213,230,236,.60)', 'ink-spec':'rgba(213,230,236,.60)', 'ink-name':'rgba(213,230,236,.60)', 'ink-dim':'rgba(213,230,236,.38)', 'ink-hint':'rgba(213,230,236,.38)', brand:'#94ced9', accent:'#94ced9', 'voice-bg':'#347992', 'fitem-bd':'#347992', 'btn-bg':'rgba(19,28,43,.8)', 'btn-hover':'rgba(61,100,125,.82)', 'btn-solid':'#335369', 'btn-border':'#335369', 'input-bg':'#0d1522', 'panel-bg':'#101827', 'presets-bg':'#1a2438', 'presets-bd':'#3b5876', 'ops-bg':'#2a3549', 'keep-bg':'#347992', 'erase-bg':'#494a5f', 'erase-ink':'#cfe0ea', 'friction-ink':'#cfe0ea', track:'#1a2438', track2:'#141b2a', scroll:'#2e3850', 'send-bg':'#94ced9', 'send-ink':'#0f1421', 'primary-bg':'#94ced9', 'primary-ink':'#0f1421', 'card-bg':'rgba(15,20,33,.72)', 'bubble-bg':'rgba(35,45,66,.8)', 'bubble-user':'rgba(51,83,105,.85)', 'bubble-user-bd':'rgba(148,206,217,.3)', 'composer-bg':'rgba(15,22,36,.85)', 'friction-bg':'rgba(73,74,95,.35)', 'friction-bd':'rgba(126,132,156,.4)', 'pop-bg':'rgba(13,18,29,.95)', 'graph-bg':'rgba(10,14,22,.55)', 'graph-max':'rgba(10,14,22,.92)', 'c-event':'#335369', 'c-pref':'#94ced9', 'c-emo':'#347992', 'c-conf':'#494a5f' },
+    types: { event:'#335369', preference:'#94ced9', emotion:'#347992', conflict:'#494a5f' },
+    graph: { spark:'#94ced9', dust:'#347992', soft:'148,206,217', main:'160,214,224', border:'170,220,228', label:'164,216,224' }
+  }
+};
+function applyTheme(key) {
+  const th = THEMES[key] || THEMES.v1;
+  localStorage.setItem('tide-theme', key);
+  Object.keys(th.ui).forEach(k => document.documentElement.style.setProperty('--' + k, th.ui[k]));
+  Engine.setTheme(th.types);
+  Graph.setTheme(th.graph);
+  $$('#theme-presets button').forEach(b => b.classList.toggle('on', b.dataset.th === key));
+}
+$$('#theme-presets button').forEach(b => b.onclick = () => applyTheme(b.dataset.th));
+applyTheme(localStorage.getItem('tide-theme') || 'v1');   // V1 warm is the default
+
+/* ================= rendering ================= */
+const TRAIT_KEY = { warmth: 'trWarmth', clingy: 'trClingy', sensitive: 'trSensitive', pride: 'trPride', retention: 'trRetention' };
+function renderCore() {
+  const tr = S.persona.traits;
+  // 姓名与 Agent ID / Architecture / Behavioral Spec 三段说明文字已按需求移除，
+  // 这个卡片现在只保留五条特质条
+  $('#core-body').innerHTML =
+    Object.keys(TRAIT_KEY).map(k => trait(t(TRAIT_KEY[k]), tr[k])).join('');
+}
+function trait(label, v) {
+  return '<div class="trait"><span class="tk">' + label + '</span><span class="bar"><i style="width:' + Math.round(v * 100) + '%"></i></span></div>';
+}
+function renderMemList() {
+  const list = [...S.memories].sort((a, b) => b.weight - a.weight);
+  $('#mem-list').innerHTML = list.map(m => {
+    const pct = Math.round(m.weight * 100);
+    const tag = t('t' + m.type.charAt(0).toUpperCase() + m.type.slice(1));
+    return '<div class="memitem' + (pct < 35 ? ' dim' : '') + '" data-id="' + m.id + '">' +
+      '<div class="t"><span>' + tag + '</span><span>' + pct + '%</span></div>' +
+      '<div class="c">' + (m.title || m.content) + '</div>' +
+      '<div class="wbar"><i style="width:' + pct + '%"></i></div></div>';
+  }).join('') || '<div class="hint">' + t('noMem') + '</div>';
+  $$('#mem-list .memitem').forEach(el => el.onclick = e => showNodePop(el.dataset.id, e.clientX, e.clientY));
+}
+function renderFrictionLog() {
+  $('#friction-log').innerHTML = S.frictionLog.map(f => {
+    const kindLabel = t('fk' + f.kind.charAt(0).toUpperCase() + f.kind.slice(1));
+    const body = f.text || t('lg' + f.kind.charAt(0).toUpperCase() + f.kind.slice(1), { c: f.content || '' });
+    return '<div class="fitem"><span class="k">[' + kindLabel + ']</span> ' + body + '</div>';
+  }).join('') || '<div class="hint">' + t('noFriction') + '</div>';
+}
+function renderKeepsakes() {
+  const arr = JSON.parse(localStorage.getItem('tide-keepsakes') || '[]');
+  $('#keepsakes').innerHTML = arr.map((d, i) => '<img src="' + d + '" title="Click to remove" data-i="' + i + '">').join('');
+  $$('#keepsakes img').forEach(img => img.onclick = () => {
+    const a = JSON.parse(localStorage.getItem('tide-keepsakes') || '[]');
+    a.splice(+img.dataset.i, 1);
+    localStorage.setItem('tide-keepsakes', JSON.stringify(a));
+    renderKeepsakes();
+  });
+}
+
+/* ================= memory node popover ================= */
+let popId = null;
+function showNodePop(id, x, y) {
+  popId = id;
+  const m = id && S.memories.find(v => v.id === id);
+  if (!m) { hidePop(); Recollection.dissolve(); return; }        // blank click: close it, fade bg back to paper
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // 六要素视图：记忆度越低，被抹去的要素越多；抹掉的显示为"已淡忘"
+  const fv = Recollection.facetView(m, LANG);
+  const gone = LANG === 'en' ? '……faded away' : '……已淡忘';
+  // 弹窗只显示短标题 + 六要素：正文再长也不铺出来（正文只供生图与对话使用）
+  $('#np-content').innerHTML = '<div class="tt">' + esc(m.title || m.content) + '</div>' +
+    '<div class="facets">' + fv.map(f =>
+      '<div class="facet' + (f.lost ? ' lost' : '') + '">' +
+      '<span class="k">' + f.label + '</span>' +
+      '<span class="v">' + (f.lost ? gone : esc(f.value)) + '</span></div>'
+    ).join('') + '</div>';
+  const tag = t('t' + m.type.charAt(0).toUpperCase() + m.type.slice(1));
+  const links = (m.links || []).length;
+  $('#np-meta').textContent =
+    t('attrLabel') + ' · ' + tag + '  |  ' + t('npClarity') + ' ' +
+    Math.round(m.weight * 100) + '%  |  ' + t('npLinks') + ' ' + links;
+  const pop = $('#node-pop');
+  pop.classList.add('show');
+  pop.style.left = Math.min(window.innerWidth - 260, x + 8) + 'px';
+  pop.style.top = Math.min(window.innerHeight - 160, y + 8) + 'px';
+  Recollection.print(m);   // 让这页"记忆"开始显影与印刷
+}
+$('#np-keep').onclick = () => {
+  Engine.recall(popId, 0.35);
+  Graph.shake(popId);          // re-activation pulses the node
+  hidePop(); refreshAll();
+};
+$('#np-erase').onclick = () => {
+  if (!confirm(t('eraseConfirm'))) return;
+  Engine.forget(popId);
+  Graph.shake(popId);
+  hidePop(); refreshAll();
+};
+function hidePop() { $('#node-pop').classList.remove('show'); popId = null; }
+document.addEventListener('click', e => {
+  if (!$('#node-pop').contains(e.target) && !e.target.closest('.memitem') && !e.target.closest('#graph')) {
+    if (popId) Recollection.dissolve();   // 在别处点了空白：背景同步溶回纸底
+    hidePop();
+  }
+});
+
+/* ================= chat ================= */
+let busy = false, readAloud = true;
+function addChat(role, text) {
+  const row = document.createElement('div');
+  row.className = 'chatline ' + role;
+  const bubble = document.createElement('div');
+  bubble.className = 'chatbubble';
+  bubble.textContent = text;
+  row.append(bubble);
+  $('#chatlog').append(row);
+  $('#chatlog').scrollTop = $('#chatlog').scrollHeight;
+  return bubble;
+}
+async function sendMsg() {
+  const val = $('#prompt').value.trim();
+  if (!val || busy) return;
+  $('#prompt').value = '';
+  addChat('user', val);
+  busy = true; $('#send').disabled = true;
+  $('#friction-banner').classList.remove('show');
+
+  const mem = Engine.extractFromConversation(val);
+  if (mem) { Graph.shake(mem.id); sinkCheck(mem); }
+
+  const thinking = addChat('assistant', '……');
+  try {
+    const { reply, friction, cloudOk } = await Dialogue.send(val);
+    thinking.textContent = reply;
+    if (friction && friction.node) Graph.shake(friction.node.id);
+    if (friction) {
+      const key = { misremember: 'fbMisremember', forgot: 'fbForgot', stance: 'fbStance' }[friction.kind];
+      $('#friction-banner').textContent = t(key, { c: friction.node ? friction.node.content : '' });
+      $('#friction-banner').classList.add('show');
+    }
+    renderFrictionLog(); renderMemList();
+    // Cloud mode: queue the turn; every 3rd turn the buffer is consolidated
+    // into at most one memory (async, non-blocking)
+    if (cloudOk) {
+      Dialogue.enqueue(val, reply).then(mem => {
+        if (mem) { Graph.shake(mem.id); sinkCheck(mem); refreshAll(); }
+      });
+    }
+    if (readAloud && 'speechSynthesis' in window) {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(reply.replace(/\n.*/g, ''));
+      u.lang = LANG === 'zh' ? 'zh-CN' : 'en-US';
+      speechSynthesis.speak(u);
+    }
+  } catch (e) {
+    thinking.textContent = t('connErr', { e: e.message });
+  } finally {
+    busy = false; $('#send').disabled = false;
+  }
+}
+$('#send').onclick = sendMsg;
+$('#prompt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } };
+$('#speak').onclick = e => { readAloud = !readAloud; e.target.textContent = readAloud ? '🔊' : '🔇'; if (!readAloud) speechSynthesis?.cancel(); };
+
+/* 语音输入 */
+let recog = null;
+$('#mic').onclick = () => {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return;
+  if (recog) { recog.stop(); return; }
+  recog = new Speech(); recog.lang = LANG === 'zh' ? 'zh-CN' : 'en-US'; recog.interimResults = true;
+  let base = $('#prompt').value;
+  recog.onresult = e => { let w = ''; for (const r of e.results) w += r[0].transcript; $('#prompt').value = base + w; };
+  // live mic spectrum: parallel stream feeds the graph's voice bars;
+  // SpeechRecognition gives no audio data, so we open our own tap
+  let actx = null, stream = null;
+  const stopAudio = () => {
+    Graph.setAudioAnalyser(null);
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { actx && actx.close(); } catch (e) {}
+    actx = stream = null;
+  };
+  recog.onend = () => { recog = null; $('#mic').classList.remove('active'); stopAudio(); };
+  recog.onerror = () => { recog = null; $('#mic').classList.remove('active'); stopAudio(); };
+  try {
+    navigator.mediaDevices && navigator.mediaDevices.getUserMedia({ audio: true })
+      .then(s => {
+        stream = s;
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        const an = actx.createAnalyser();
+        an.fftSize = 256; an.smoothingTimeConstant = 0.75;
+        actx.createMediaStreamSource(s).connect(an);
+        Graph.setAudioAnalyser(an);
+      })
+      .catch(() => {});          // no permission → bars stay in idle noise mode
+    recog.start(); $('#mic').classList.add('active');
+  } catch (e) { stopAudio(); }
+};
+
+/* ================= persona settings ================= */
+const PRESETS = {
+  gentle_clingy: { warmth: 85, clingy: 80, sensitive: 70, pride: 25, retention: 55, style: 'gentle' },
+  tsundere:      { warmth: 45, clingy: 50, sensitive: 55, pride: 80, retention: 70, style: 'playful' },
+  cold_poetic:   { warmth: 30, clingy: 20, sensitive: 80, pride: 50, retention: 35, style: 'poetic' },
+  lively:        { warmth: 80, clingy: 65, sensitive: 45, pride: 40, retention: 60, style: 'playful' }
+};
+function openPersona() {
+  const p = S.persona, t2 = p.traits;
+  $('#p-name').value = p.name; $('#p-bio').value = p.bio;
+  $('#p-style').value = p.style; $('#p-opening').value = p.opening;
+  ['warmth', 'clingy', 'sensitive', 'pride', 'retention'].forEach(k => {
+    $('#p-' + k).value = Math.round(t2[k] * 100);
+    $('#v-' + k).textContent = Math.round(t2[k] * 100) + '%';
+  });
+  $('#modal-persona').classList.add('open');
+}
+$$('#modal-persona input[type=range]').forEach(r => r.oninput = () => { $('#v-' + r.id.slice(2)).textContent = r.value + '%'; });
+$$('#presets button').forEach(b => b.onclick = () => {
+  const pre = PRESETS[b.dataset.p];
+  ['warmth', 'clingy', 'sensitive', 'pride', 'retention'].forEach(k => {
+    $('#p-' + k).value = pre[k]; $('#v-' + k).textContent = pre[k] + '%';
+  });
+  $('#p-style').value = pre.style;
+});
+$('#btn-persona').onclick = openPersona;
+$('#persona-cancel').onclick = () => $('#modal-persona').classList.remove('open');
+$('#persona-save').onclick = () => {
+  const p = S.persona;
+  p.name = $('#p-name').value.trim() || 'TA';
+  p.bio = $('#p-bio').value.trim();
+  p.style = $('#p-style').value;
+  p.opening = $('#p-opening').value.trim();
+  ['warmth', 'clingy', 'sensitive', 'pride', 'retention'].forEach(k => p.traits[k] = +$('#p-' + k).value / 100);
+  Engine.save();
+  $('#modal-persona').classList.remove('open');
+  renderCore();
+  addChat('assistant', t('personaChanged', { n: p.name }));
+};
+
+/* ================= API ================= */
+$('#btn-api').onclick = () => {
+  const a = Dialogue.api;
+  $('#a-endpoint').value = a.endpoint; $('#a-key').value = a.key;
+  $('#a-model').value = a.model; $('#a-temp').value = a.temperature;
+  $('#modal-api').classList.add('open');
+};
+$('#api-cancel').onclick = () => $('#modal-api').classList.remove('open');
+const PROVIDERS = {
+  deepseek: { endpoint: 'https://api.deepseek.com/v1/chat/completions', model: 'deepseek-chat' },
+  kimi:     { endpoint: 'https://api.moonshot.cn/v1/chat/completions', model: 'kimi-k2.6' },
+  glm:      { endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4-flash' },
+  openai:   { endpoint: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
+  ollama:   { endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'qwen2.5:7b' }
+};
+$$('#providers button').forEach(b => b.onclick = () => {
+  const pv = PROVIDERS[b.dataset.prov];
+  if (!pv) return;
+  $('#a-endpoint').value = pv.endpoint;
+  $('#a-model').value = pv.model;
+  if (b.dataset.prov === 'ollama' && !$('#a-key').value.trim()) $('#a-key').value = 'ollama';
+});
+$('#api-save').onclick = async () => {
+  Dialogue.setApi({
+    endpoint: $('#a-endpoint').value.trim(),
+    key: $('#a-key').value.trim(),
+    model: $('#a-model').value.trim() || 'deepseek-chat',
+    temperature: parseFloat($('#a-temp').value) || 0.9
+  });
+  $('#modal-api').classList.remove('open');
+  if (Dialogue.api.key) {
+    setStatus(t('connecting'));
+    try {
+      const r = await fetch(Dialogue.api.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + Dialogue.api.key },
+        body: JSON.stringify({ model: Dialogue.api.model, messages: [{ role: 'user', content: 'ping' }], max_tokens: 5 })
+      });
+      if (r.ok) {
+        setStatus(t('cloudOk'));
+      } else {
+        let detail = 'HTTP ' + r.status;
+        try {
+          const raw = await r.text();
+          try {
+            const j = JSON.parse(raw);
+            const inner = (j.error && (j.error.message || j.error.type)) || j.message || '';
+            if (inner) detail += ' · ' + inner;
+          } catch (e2) { if (raw) detail += ' · ' + raw.replace(/\s+/g, ' ').slice(0, 120); }
+        } catch (e3) {}
+        setStatus('○ ' + detail, detail);
+      }
+    } catch (e) {
+      setStatus(t('cloudFail') + ' · ' + e.message, e.message);
+    }
+  } else { loadStatus(); }
+};
+
+/* ================= decay rate control ================= */
+function renderSpeedInd() {
+  const s = S.speed;
+  $('#speed-ind').textContent = '⏱ ' + (s <= 0 ? t('spPause') : (s === 1 ? '1×' : s + '×'));
+}
+$('#btn-speed').onclick = () => {
+  $('#p-speed').value = S.speed;
+  $('#v-speed').textContent = S.speed <= 0 ? t('spPause') : S.speed + '×';
+  $('#modal-speed').classList.add('open');
+};
+$('#speed-cancel').onclick = () => $('#modal-speed').classList.remove('open');
+$('#p-speed').oninput = e => { $('#v-speed').textContent = +e.target.value <= 0 ? t('spPause') : e.target.value + '×'; };
+$$('#speed-presets button').forEach(b => b.onclick = () => {
+  $('#p-speed').value = b.dataset.s;
+  $('#v-speed').textContent = +b.dataset.s <= 0 ? t('spPause') : b.dataset.s + '×';
+});
+$('#speed-save').onclick = () => {
+  S.speed = +$('#p-speed').value;
+  Engine.applyRealDecay(false); // refresh the decay timestamp baseline
+  Engine.save();
+  $('#modal-speed').classList.remove('open');
+  renderSpeedInd();
+  addChat('assistant', LANG === 'en'
+    ? '(Time flows differently now — decay rate set to ' + (S.speed <= 0 ? 'paused' : S.speed + '×') + '.)'
+    : '（时间的流速变了——遗忘速率已调整为 ' + (S.speed <= 0 ? '暂停' : S.speed + '×') + '。）');
+};
+
+/* ================= memory network style toggle ================= */
+function refreshGmode() {
+  $('#btn-gmode').textContent = Graph.getMode() === 'frost' ? '✦' : '◌';
+  $('#btn-gmode').title = t('gmodeTip');
+}
+$('#btn-gmode').onclick = () => {
+  Graph.setMode(Graph.getMode() === 'frost' ? 'bubble' : 'frost');
+  refreshGmode();
+};
+refreshGmode();
+
+/* ================= memory layer toggle (表记忆 ↔ 里记忆) ================= */
+function refreshGlayer() {
+  const deep = Graph.getLayer() === 'deep';
+  $('#btn-glayer').textContent = LANG === 'en' ? (deep ? 'D' : 'S') : (deep ? '里' : '表');
+  $('#btn-glayer').title = t('gLayerTip');
+}
+$('#btn-glayer').onclick = () => {
+  const deep = Graph.getLayer() !== 'deep';
+  Graph.setLayer(deep ? 'deep' : 'surface');
+  Graph.setHint(deep
+    ? (LANG === 'en'
+      ? 'The deep layer is empty — memories recalled 3 times, or tightly linked by topic, sink here.'
+      : '里记忆还是空的——被点亮 3 次、或与 3 条相似主题记忆相连的记忆，会沉到这里。')
+    : '');
+  refreshGlayer();
+};
+refreshGlayer();
+
+/* ---------- deep-memory sinking check ----------
+   After a node is encoded, run the association pass (AI / lexical fallback);
+   if it sinks into the deep layer, she says so. */
+function sinkCheck(mem) {
+  Engine.assessAssociations(mem.id).then(r => {
+    if (!r.promoted) return;
+    Graph.shake(mem.id);
+    addChat('assistant', LANG === 'en'
+      ? '(That memory sank somewhere deeper. It will not fade easily now.)'
+      : '（那段记忆沉进了更深处。现在，它不那么容易被淡忘了。）');
+    refreshAll();
+  }).catch(() => {});
+}
+
+/* ================= layout toggles =================
+   Fullscreen memory network + collapsible left sidebar. */
+function refreshGmax() {
+  const card = document.querySelector('.graph-card');
+  const maxed = card.classList.contains('maxed');
+  $('#btn-gmax').textContent = maxed ? '✕' : '⛶';
+  $('#btn-gmax').title = maxed ? t('gmaxBack') : t('gmaxTip');
+}
+function toggleGmax(force) {
+  const card = document.querySelector('.graph-card');
+  const want = force !== undefined ? force : !card.classList.contains('maxed');
+  if (card.classList.contains('maxed') === want) return;
+  card.classList.toggle('maxed', want);
+  document.body.classList.toggle('gmax', want);
+  refreshGmax();
+  window.dispatchEvent(new Event('resize'));   // Graph re-reads canvas size
+}
+
+
+
+$('#btn-gmax').onclick = () => toggleGmax();
+document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleGmax(false); });
+function refreshSide() {
+  const hidden = document.querySelector('.columns').classList.contains('hide-left');
+  $('#btn-side').textContent = hidden ? '◧' : '◨';
+  $('#btn-side').title = hidden ? t('sideShow') : t('sideHide');
+}
+$('#btn-side').onclick = () => {
+  document.querySelector('.columns').classList.toggle('hide-left');
+  refreshSide();
+  window.dispatchEvent(new Event('resize'));
+};
+refreshGmax();
+refreshSide();
+
+/* ================= reset ================= */
+$('#btn-reset').onclick = () => {
+  if (!confirm(t('resetConfirm'))) return;
+  Engine.reset();
+  localStorage.removeItem('tide-keepsakes');
+  location.reload();
+};
+
+/* ================= keepsakes ================= */
+$('#btn-keepsake').onclick = () => $('#keepsake-file').click();
+$('#keepsake-file').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const arr = JSON.parse(localStorage.getItem('tide-keepsakes') || '[]');
+    arr.push(rd.result);
+    localStorage.setItem('tide-keepsakes', JSON.stringify(arr.slice(-12)));
+    renderKeepsakes();
+  };
+  rd.readAsDataURL(f);
+};
+
+/* ================= decay loop: real-timestamp settlement, adjustable rate ================= */
+setInterval(() => { Engine.applyRealDecay(); refreshAll(); }, 10000);
+
+function refreshAll() {
+  renderCore(); renderMemList(); renderFrictionLog();
+  renderSpeedInd();
+}
+function setStatus(txt, full) {
+  const el = $('#ai-status');
+  if (!el) return;   // status strip removed from UI; keep callers safe
+  el.textContent = txt;
+  el.title = full || txt;
+  el.style.overflow = 'hidden';
+  el.style.textOverflow = 'ellipsis';
+  el.style.whiteSpace = 'nowrap';
+  el.style.maxWidth = '52%';
+}
+function loadStatus() {
+  setStatus(Dialogue.api.key ? t('cloudOk') : t('offline'));
+}
+
+/* ================= init ================= */
+(function boot() {
+  Engine.setLang(LANG);
+  Dialogue.setLang(LANG);
+  applyLang();
+  Recollection.init();   // 背景层就位（像素玻璃视频保留为常驻底，版画按需盖上）
+  renderKeepsakes();
+  Graph.init($('#graph'), () => Engine.state.memories, (id, x, y) => showNodePop(id, x, y));
+  if (!Engine.state.chat.length) {
+    Engine.state.chat.push({ role: 'assistant', content: Engine.state.persona.opening, time: Date.now() });
+    Engine.save();
+  }
+  Engine.state.chat.slice(-30).forEach(c => addChat(c.role === 'user' ? 'user' : 'assistant', c.content));
+  $('#chatlog').scrollTop = $('#chatlog').scrollHeight;
+})();
+</script>
+<script src="test-deep.js"></script>
+</body>
+</html>

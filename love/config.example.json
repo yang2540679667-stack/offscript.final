@@ -1,0 +1,4 @@
+{
+  "dashscope_api_key": "YOUR_DASHSCOPE_API_KEY_HERE",
+  "_note": "Copy this file to config.json and fill in your own key. config.json is gitignored and never committed."
+}

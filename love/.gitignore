@@ -1,0 +1,16 @@
+# ===== Secrets — NEVER commit =====
+config.json
+**/config.json
+
+# ===== Local test / cache artifacts =====
+.gen_test.png
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
+
+# ===== Editor / OS noise =====
+.vscode/
+.idea/
+*.swp
